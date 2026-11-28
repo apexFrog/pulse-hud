@@ -400,17 +400,40 @@
       g.drawImage(img, 0, 0, 24, 24);
       const data = g.getImageData(0, 0, 24, 24).data;
 
-      let bestR = 54, bestG = 203, bestB = 255, bestScore = -1;
+      const BINS = 18;
+      const bins = Array.from({ length: BINS }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
+
       for (let i = 0; i < data.length; i += 4) {
         const r = data[i], gr = data[i + 1], b = data[i + 2];
         const max = Math.max(r, gr, b);
         const min = Math.min(r, gr, b);
-        const sat = max === 0 ? 0 : (max - min) / max;
-        const lum = (r + gr + b) / 765;
-        const score = sat * 1.4 + (lum > 0.25 && lum < 0.85 ? 0.6 : 0);
-        if (score > bestScore) {
-          bestScore = score;
-          bestR = r; bestG = gr; bestB = b;
+        const delta = max - min;
+        if (max < 36 || delta < 18) continue;
+        const sat = delta / max;
+        if (sat < 0.18) continue;
+
+        let hue = 0;
+        if (max === r) hue = ((gr - b) / delta) % 6;
+        else if (max === gr) hue = (b - r) / delta + 2;
+        else hue = (r - gr) / delta + 4;
+        hue = ((hue * 60) + 360) % 360;
+
+        const val = max / 255;
+        const weight = sat * sat * (0.35 + 0.65 * val);
+        const idx = Math.floor(hue / (360 / BINS)) % BINS;
+        bins[idx].w += weight;
+        bins[idx].r += r * weight;
+        bins[idx].g += gr * weight;
+        bins[idx].b += b * weight;
+      }
+
+      let bestR = 54, bestG = 203, bestB = 255, bestW = 0;
+      for (const bin of bins) {
+        if (bin.w > bestW) {
+          bestW = bin.w;
+          bestR = Math.round(bin.r / bin.w);
+          bestG = Math.round(bin.g / bin.w);
+          bestB = Math.round(bin.b / bin.w);
         }
       }
       // Boost brightness so it always reads crisply over gameplay
