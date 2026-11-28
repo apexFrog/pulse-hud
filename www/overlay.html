@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>HUD Visualizer // Overlay</title>
+  <style>
+    :root {
+      --hud-accent: #36cbff;
+      --hud-accent-deep: #1493ff;
+      --hud-accent-bright: #a6f2ff;
+      --hud-accent-rgb: 54, 203, 255;
+      --hud-text: #f3f9ff;
+      --hud-muted: rgba(225, 240, 255, 0.78);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: 'Bahnschrift SemiCondensed', 'Bahnschrift', 'Segoe UI', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
+    }
+
+    .stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 920px;
+      padding: 18px 24px;
+    }
+
+    .hud-rig {
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      transform-style: preserve-3d;
+      transform-origin: center center;
+      transition: opacity 0.25s ease;
+    }
+
+    .hud-rig.hud-hidden {
+      opacity: 0 !important;
+      pointer-events: none;
+    }
+
+    body.unlocked .hud-widget {
+      cursor: move;
+      outline: 1.5px dashed rgba(var(--hud-accent-rgb), 0.78);
+      outline-offset: 5px;
+      border-radius: 3px;
+    }
+
+    /* Main Visualizer Widget Container */
+    .hud-widget {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    /* Floating "SONG REQUESTED BY:" Badge */
+    .requester-wrap {
+      order: 1;
+      display: none;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
+      margin-left: 14px;
+      animation: reqFadeIn 0.35s ease;
+    }
+    .requester-wrap.visible { display: flex; }
+
+    /* Outer layout holding Standalone Clock Panel + Main (Lyrics + Visualizer) */
+    .hud-layout {
+      order: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .hud-layout.clock-side {
+      flex-direction: row;
+      align-items: stretch;
+      gap: 6px;
+    }
+
+    /* Standalone HUD Clock Panel (like Lyrics panel: above / below / left / right) */
+    .clock-panel {
+      order: 1;
+      display: none;
+      flex-direction: row;
+      align-items: baseline;
+      justify-content: flex-start;
+      gap: 10px;
+      padding: 5px 12px;
+      background: linear-gradient(90deg, rgba(14, 22, 34, 0.84) 0%, rgba(10, 16, 26, 0.72) 100%);
+      border-left: 2.5px solid var(--hud-accent);
+      border-top: 1px solid rgba(var(--hud-accent-rgb), 0.28);
+      border-bottom: 1px solid rgba(var(--hud-accent-rgb), 0.14);
+      box-shadow:
+        0 4px 16px rgba(0, 0, 0, 0.32),
+        inset 0 0 14px rgba(var(--hud-accent-rgb), 0.08);
+      flex-shrink: 0;
+    }
+    .clock-panel.visible { display: flex; }
+    .clock-panel.pos-below { order: 3; }
+    .clock-panel.pos-left {
+      order: 1;
+      min-width: 108px;
+      min-height: 84px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 8px 12px;
+      border-left: none;
+      border-right: 2.5px solid var(--hud-accent);
+      background: linear-gradient(270deg, rgba(14, 22, 34, 0.86) 0%, rgba(10, 16, 26, 0.72) 100%);
+    }
+    .clock-panel.pos-right {
+      order: 3;
+      min-width: 108px;
+      min-height: 84px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 8px 12px;
+    }
+    .clock-time {
+      font-size: 18px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.06em;
+      line-height: 1;
+      color: #ffffff;
+      text-shadow:
+        0 1px 4px rgba(0, 0, 0, 0.85),
+        0 0 10px rgba(var(--hud-accent-rgb), 0.55);
+    }
+    .clock-panel.pos-left .clock-time,
+    .clock-panel.pos-right .clock-time {
+      font-size: 26px;
+    }
+    .clock-date {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--hud-muted);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+    }
+    .clock-date.hidden { display: none; }
+
+    /* Main wrapper holding Lyrics + HUD Body (supports above/below/left/right) */
+    .hud-main {
+      order: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .hud-main.lyrics-side {
+      flex-direction: row;
+      align-items: stretch;
+      gap: 6px;
+    }
+
+    /* Synced Lyrics HUD Strip (LRCLIB) */
+    .lyrics-bar {
+      --lyric-hl-color: var(--hud-accent-bright);
+      --lyric-hl-glow: rgba(var(--hud-accent-rgb), 0.85);
+      order: 1;
+      width: 406px;
+      display: none;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      padding: 6px 11px 6px 10px;
+      background: linear-gradient(90deg, rgba(14, 22, 34, 0.82) 0%, rgba(10, 16, 26, 0.72) 100%);
+      border-left: 2.5px solid var(--hud-accent);
+      border-top: 1px solid rgba(var(--hud-accent-rgb), 0.28);
+      border-bottom: 1px solid rgba(var(--hud-accent-rgb), 0.14);
+      box-shadow:
+        0 4px 16px rgba(0, 0, 0, 0.32),
+        inset 0 0 14px rgba(var(--hud-accent-rgb), 0.08);
+      overflow: hidden;
+    }
+    .lyrics-bar.hl-white {
+      --lyric-hl-color: #ffffff;
+      --lyric-hl-glow: rgba(255, 255, 255, 0.72);
+    }
+    .lyrics-bar.hl-accent {
+      --lyric-hl-color: var(--hud-accent-bright);
+      --lyric-hl-glow: rgba(var(--hud-accent-rgb), 0.85);
+    }
+    .lyrics-bar.visible { display: flex; }
+    .lyrics-bar.pos-below { order: 3; }
+    .lyrics-bar.pos-left {
+      order: 1;
+      width: 268px;
+      min-height: 84px;
+      padding: 7px 12px;
+      text-align: right;
+      border-left: none;
+      border-right: 2.5px solid var(--hud-accent);
+      background: linear-gradient(270deg, rgba(14, 22, 34, 0.84) 0%, rgba(10, 16, 26, 0.70) 100%);
+    }
+    .lyrics-bar.pos-right {
+      order: 3;
+      width: 268px;
+      min-height: 84px;
+      padding: 7px 12px;
+      text-align: left;
+    }
+    .hud-widget.no-cover .lyrics-bar:not(.pos-left):not(.pos-right) { width: 318px; }
+
+    .lyric-prev {
+      font-size: 10.5px;
+      font-weight: 600;
+      line-height: 1.2;
+      color: rgba(225, 240, 255, 0.36);
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+      flex-shrink: 0;
+    }
+    .lyric-prev.hidden { display: none; }
+
+    .lyric-current {
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.35;
+      padding: 3px 0 1px;
+      color: #ffffff;
+      letter-spacing: 0.025em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-shadow:
+        0 1px 4px rgba(0, 0, 0, 0.85),
+        0 0 10px var(--lyric-hl-glow);
+      flex-shrink: 0;
+    }
+    .lyrics-bar.lm-classic .lyric-current {
+      color: var(--lyric-hl-color);
+    }
+    .lyrics-bar.pos-left .lyric-current,
+    .lyrics-bar.pos-right .lyric-current {
+      white-space: normal;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+    .lyric-current.lyric-enter {
+      animation: lyricSlideIn 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    @keyframes lyricSlideIn {
+      from { opacity: 0.25; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Text reveal animation modes (scoped strictly to .lyric-current so prev/next never conflict) */
+    .lyric-current .w { display: inline-block; white-space: nowrap; }
+    .lyric-current .w.long { white-space: normal; }
+    .lyric-current .c { display: inline; }
+
+    /* 1. Печать с курсором */
+    .lyrics-bar.lm-typing .lyric-current .c { opacity: 0; }
+    .lyrics-bar.lm-typing .lyric-current .c.on {
+      opacity: 1;
+      color: var(--lyric-hl-color);
+    }
+    @keyframes cursorblink { 50% { opacity: 0; } }
+    .lyrics-bar.lm-typing .lyric-current .c.last::after {
+      content: '';
+      display: inline-block;
+      width: 1.8px;
+      height: 0.92em;
+      margin: 0 -2px 0 1px;
+      vertical-align: -0.1em;
+      background: var(--lyric-hl-color);
+      box-shadow: 0 0 6px var(--lyric-hl-glow);
+      animation: cursorblink 0.85s steps(1) infinite;
+    }
+
+    /* 2. Буквы плавно */
+    .lyrics-bar.lm-letters .lyric-current .c {
+      display: inline-block;
+      opacity: 0;
+      transform: translateY(0.32em) scale(0.84);
+      filter: blur(4px);
+      transition: opacity 0.28s ease, transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.28s ease;
+    }
+    .lyrics-bar.lm-letters .lyric-current .c.on {
+      opacity: 1;
+      color: var(--lyric-hl-color);
+      transform: none;
+      filter: none;
+    }
+
+    /* 3. Подсветка букв (ровная побуквенная подсветка без прыжков и сдвигов) */
+    .lyrics-bar.lm-karaoke .lyric-current .c {
+      opacity: 0.34;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+      transition: opacity 0.2s ease, color 0.2s ease, text-shadow 0.2s ease;
+    }
+    .lyrics-bar.lm-karaoke .lyric-current .c.on {
+      opacity: 1;
+      color: var(--lyric-hl-color);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85), 0 0 10px var(--lyric-hl-glow);
+    }
+
+    /* 4. Прыгающие буквы (пружинный подскок активного слова и спетых букв) */
+    .lyrics-bar.lm-jump .lyric-current .c {
+      display: inline-block;
+      opacity: 0.34;
+      transform: translateY(0) scale(1);
+      transition: opacity 0.24s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease, color 0.22s ease;
+    }
+    .lyrics-bar.lm-jump .lyric-current .c.on {
+      opacity: 0.95;
+      color: var(--lyric-hl-color);
+      transform: translateY(-0.08em) scale(1);
+    }
+    .lyrics-bar.lm-jump .lyric-current .c.now {
+      opacity: 1;
+      color: var(--lyric-hl-color);
+      transform: translateY(-0.20em) scale(1.06);
+      filter: drop-shadow(0 0 7px var(--lyric-hl-glow));
+    }
+
+    /* 5. Караоке (ровная подсветка текущего слова без прыжков и сдвигов) */
+    .lyrics-bar.lm-flat .lyric-current .c {
+      opacity: 0.32;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+      transition: opacity 0.2s ease, color 0.2s ease, text-shadow 0.2s ease;
+    }
+    .lyrics-bar.lm-flat .lyric-current .c.on {
+      opacity: 0.92;
+      color: #ffffff;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+    }
+    .lyrics-bar.lm-flat .lyric-current .c.now {
+      opacity: 1;
+      color: var(--lyric-hl-color);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85), 0 0 12px var(--lyric-hl-glow);
+    }
+
+    .lyric-next {
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.2;
+      color: rgba(225, 240, 255, 0.48);
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+      flex-shrink: 0;
+    }
+    .lyric-next.hidden { display: none; }
+
+    @keyframes reqFadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .req-line {
+      background: rgba(20, 26, 36, 0.78);
+      color: var(--hud-text);
+      padding: 2px 9px 1px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.78);
+      border-left: 2px solid rgba(var(--hud-accent-rgb), 0.75);
+      line-height: 1.25;
+    }
+    .req-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--hud-muted);
+    }
+    .req-name {
+      font-size: 13px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: 0.09em;
+    }
+
+    /* Main 2-Column Body: Waveform + Ticker | Square Cover (swappable left/right) */
+    .hud-body {
+      order: 2;
+      display: flex;
+      align-items: stretch;
+      gap: 4px;
+    }
+    .hud-body.cover-left {
+      flex-direction: row-reverse;
+    }
+
+    .hud-deck {
+      width: 318px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    /* Upper Symmetric Waveform Deck */
+    .wave-shell {
+      position: relative;
+      height: 56px;
+      background: linear-gradient(180deg, rgba(14, 24, 38, 0.68) 0%, rgba(10, 17, 28, 0.78) 100%);
+      border-top: 1px solid rgba(var(--hud-accent-rgb), 0.38);
+      border-bottom: 1px solid rgba(var(--hud-accent-rgb), 0.25);
+      box-shadow:
+        0 4px 18px rgba(0, 0, 0, 0.28),
+        inset 0 0 18px rgba(var(--hud-accent-rgb), 0.12);
+      overflow: hidden;
+    }
+
+    .wave-shell::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(115deg, rgba(255,255,255,0.09) 0%, transparent 42%, rgba(var(--hud-accent-rgb), 0.05) 100%);
+      pointer-events: none;
+    }
+
+    #waveCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Electric sweep on track change */
+    .scan-sweep {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 44px;
+      left: -60px;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.55), rgba(var(--hud-accent-rgb), 0.8), transparent);
+      pointer-events: none;
+      opacity: 0;
+    }
+    .scan-sweep.active {
+      animation: sweepAcross 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    }
+    @keyframes sweepAcross {
+      0% { left: -60px; opacity: 0.95; }
+      100% { left: 105%; opacity: 0; }
+    }
+
+    /* Micro progress bar tucked at bottom of waveform */
+    .micro-progress {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    .micro-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--hud-accent-deep), var(--hud-accent-bright));
+      box-shadow: 0 0 8px rgba(var(--hud-accent-rgb), 0.9);
+      transition: width 0.25s linear;
+    }
+
+    /* Lower Ticker Row (Accent Note Badge + Frosted Marquee + Radial Ring) */
+    .ticker-row {
+      height: 24px;
+      display: flex;
+      align-items: stretch;
+      gap: 3px;
+    }
+
+    .note-badge {
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+      background: linear-gradient(180deg, var(--hud-accent-bright) -35%, var(--hud-accent) 30%, var(--hud-accent-deep) 125%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 12px rgba(var(--hud-accent-rgb), 0.55);
+      position: relative;
+    }
+    .note-badge svg {
+      width: 14px;
+      height: 14px;
+      fill: #ffffff;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+    }
+
+    .ticker-strip {
+      flex: 1;
+      min-width: 0;
+      background: linear-gradient(90deg, rgba(18, 25, 36, 0.82) 0%, rgba(14, 20, 30, 0.76) 100%);
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 7px 0 8px;
+      overflow: hidden;
+    }
+
+    /* Compact local clock chip tucked in top-right of waveform shell */
+    .hud-clock {
+      position: absolute;
+      top: 3px;
+      right: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.06em;
+      color: rgba(240, 248, 255, 0.86);
+      background: rgba(8, 14, 24, 0.62);
+      border: 1px solid rgba(var(--hud-accent-rgb), 0.28);
+      padding: 1px 5px;
+      line-height: 1.25;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+      pointer-events: none;
+      display: none;
+    }
+    .hud-clock.visible { display: block; }
+
+    /* Track / Clock time inside ticker strip */
+    .hud-time {
+      flex-shrink: 0;
+      font-size: 10.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+      color: var(--hud-muted);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+      padding: 0 2px;
+      display: none;
+    }
+    .hud-time.visible { display: inline-block; }
+
+    .marquee-viewport {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 5%, #000 94%, transparent 100%);
+      mask-image: linear-gradient(90deg, transparent 0%, #000 5%, #000 94%, transparent 100%);
+    }
+
+    .marquee-track {
+      display: inline-flex;
+      align-items: center;
+      will-change: transform;
+      animation: marqueeScroll 15s linear infinite;
+    }
+    .marquee-track.paused {
+      animation-play-state: paused;
+    }
+
+    .marquee-chunk {
+      display: inline-flex;
+      align-items: center;
+      color: var(--hud-text);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.065em;
+      text-transform: uppercase;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+      padding-right: 18px;
+    }
+    .marquee-divider {
+      color: rgba(var(--hud-accent-rgb), 0.9);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      margin-left: 16px;
+      opacity: 0.85;
+    }
+
+    @keyframes marqueeScroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+
+    /* Circular Radial Progress Ring */
+    .radial-ring {
+      width: 17px;
+      height: 17px;
+      flex-shrink: 0;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .radial-ring svg {
+      width: 17px;
+      height: 17px;
+      transform: rotate(-90deg);
+    }
+    .radial-ring .ring-bg {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.22);
+      stroke-width: 2.2;
+    }
+    .radial-ring .ring-fg {
+      fill: none;
+      stroke: #ffffff;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-dasharray: 37.7;
+      stroke-dashoffset: 37.7;
+      filter: drop-shadow(0 0 3px rgba(var(--hud-accent-rgb), 0.85));
+      transition: stroke-dashoffset 0.25s linear;
+    }
+    .radial-ring .ring-core {
+      fill: rgba(var(--hud-accent-rgb), 0.9);
+    }
+    .radial-ring.playing {
+      animation: subtlePulse 1.8s ease-in-out infinite;
+    }
+    @keyframes subtlePulse {
+      0%, 100% { opacity: 0.88; }
+      50% { opacity: 1; }
+    }
+
+    /* Square Album Cover Art */
+    .cover-box {
+      width: 84px;
+      height: 84px;
+      flex-shrink: 0;
+      position: relative;
+      background: rgba(12, 18, 28, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow:
+        0 4px 18px rgba(0, 0, 0, 0.36),
+        0 0 14px rgba(var(--hud-accent-rgb), 0.24);
+      overflow: hidden;
+    }
+    .cover-box.hidden { display: none; }
+
+    .cover-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      transform: scale(1.06);
+      transition: opacity 0.42s ease, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .cover-img.active {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .cover-fallback {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, rgba(var(--hud-accent-rgb), 0.22), rgba(10, 16, 26, 0.92));
+      color: var(--hud-accent);
+      opacity: 1;
+      transition: opacity 0.3s ease;
+    }
+    .cover-fallback.hidden { opacity: 0; pointer-events: none; }
+    .cover-fallback svg {
+      width: 34px;
+      height: 34px;
+      fill: currentColor;
+      filter: drop-shadow(0 0 8px rgba(var(--hud-accent-rgb), 0.75));
+    }
+
+    .cover-box::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, transparent 45%, rgba(0, 0, 0, 0.2) 100%);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="hud-rig" id="hudRig">
+      <div class="hud-widget" id="hudWidget">
+        <!-- Song Requester Badge -->
+        <div class="requester-wrap" id="requesterWrap">
+          <div class="req-line req-label" id="reqLabel">SONG REQUESTED BY:</div>
+          <div class="req-line req-name" id="reqName">EXAMPLETTVUSER67</div>
+        </div>
+
+        <!-- Outer Layout: Standalone Clock + Main (Lyrics + Visualizer Body) -->
+        <div class="hud-layout" id="hudLayout">
+          <div class="clock-panel" id="clockPanel">
+            <div class="clock-time" id="clockTime">00:00</div>
+            <div class="clock-date" id="clockDate">СБ, 28 НОЯ</div>
+          </div>
+
+          <!-- Main Row/Column: Synced Lyrics + Visualizer Body -->
+          <div class="hud-main" id="hudMain">
+          <!-- Synced Lyrics Strip -->
+          <div class="lyrics-bar" id="lyricsBar">
+            <div class="lyric-prev" id="lyricPrev"></div>
+            <div class="lyric-current" id="lyricCurrent"></div>
+            <div class="lyric-next" id="lyricNext"></div>
+          </div>
+
+          <div class="hud-body" id="hudBody">
+          <!-- Left Deck: Waveform + Ticker -->
+          <div class="hud-deck">
+            <div class="wave-shell">
+              <canvas id="waveCanvas"></canvas>
+              <div class="hud-clock" id="hudClock">00:00</div>
+              <div class="scan-sweep" id="scanSweep"></div>
+              <div class="micro-progress">
+                <div class="micro-progress-fill" id="microProgress"></div>
+              </div>
+            </div>
+
+            <div class="ticker-row">
+              <div class="note-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+                </svg>
+              </div>
+              <div class="ticker-strip">
+                <div class="marquee-viewport">
+                  <div class="marquee-track" id="marqueeTrack">
+                    <span class="marquee-chunk" id="marqueeA">ОЖИДАНИЕ МУЗЫКИ — SPOTIFY / YOUTUBE<span class="marquee-divider">•</span></span>
+                    <span class="marquee-chunk" id="marqueeB">ОЖИДАНИЕ МУЗЫКИ — SPOTIFY / YOUTUBE<span class="marquee-divider">•</span></span>
+                  </div>
+                </div>
+                <span class="hud-time" id="hudTime">0:00 / 0:00</span>
+                <div class="radial-ring" id="radialRing">
+                  <svg viewBox="0 0 18 18">
+                    <circle class="ring-bg" cx="9" cy="9" r="6"></circle>
+                    <circle class="ring-fg" id="ringFg" cx="9" cy="9" r="6"></circle>
+                    <circle class="ring-core" cx="9" cy="9" r="2"></circle>
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Square Album Cover -->
+          <div class="cover-box" id="coverBox">
+            <img class="cover-img" id="coverImgA" alt="" crossorigin="anonymous" />
+            <img class="cover-img" id="coverImgB" alt="" crossorigin="anonymous" />
+            <div class="cover-fallback" id="coverFallback">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+              </svg>
+            </div>
+          </div>
+          </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/overlay.js"></script>
+</body>
+</html>

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>HUD Visualizer // Control Deck</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">HUD</div>
+        <div>
+          <div class="brand-title">HUD VISUALIZER</div>
+          <div class="brand-sub">YOUTUBE · SPOTIFY · SYSTEM AUDIO</div>
+        </div>
+      </div>
+
+      <div class="now-playing-pill">
+        <span class="dot" id="audioDot"></span>
+        <div class="np-info">
+          <div class="np-track" id="npTrack">Ожидание музыки...</div>
+          <div class="np-source" id="npSource">Запустите Spotify или YouTube</div>
+        </div>
+        <div class="media-btns">
+          <button class="icon-btn" id="btnPrev" title="Предыдущий (Ctrl+Alt+←)" aria-label="Предыдущий">
+            <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+          </button>
+          <button class="icon-btn" id="btnPlayPause" title="Пауза / Плей (Ctrl+Alt+Space)" aria-label="Пауза / Плей">
+            <svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0 7 7-7 7z"/></svg>
+          </button>
+          <button class="icon-btn" id="btnNext" title="Следующий (Ctrl+Alt+→)" aria-label="Следующий">
+            <svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button class="btn btn-primary" id="btnToggleOverlay">ОВЕРЛЕЙ: ВКЛ</button>
+        <button class="btn btn-accent" id="btnToggleLock">ПЕРЕМЕСТИТЬ (CTRL+ALT+L)</button>
+      </div>
+    </header>
+
+    <!-- Live Preview Stage -->
+    <section class="preview-card">
+      <div class="preview-bar">
+        <span class="section-tag">LIVE ПРЕДПРОСМОТР</span>
+        <div class="bg-switches">
+          <button class="chip active" data-bg="ow-dark">Тёмный фон</button>
+          <button class="chip" data-bg="ow-bright">Светлый фон</button>
+          <button class="chip" data-bg="checker">Прозрачность</button>
+        </div>
+      </div>
+      <div class="preview-stage bg-ow-dark" id="previewStage">
+        <iframe id="previewFrame" src="/overlay?preview=1" title="HUD Preview"></iframe>
+      </div>
+    </section>
+
+    <!-- Main Controls Grid -->
+    <main class="grid">
+      <!-- Column 1: Visual & Audio -->
+      <section class="panel">
+        <div class="panel-title">ВИЗУАЛИЗАЦИЯ И СТИЛЬ</div>
+
+        <div class="field">
+          <label>Цветовая тема</label>
+          <select id="cfgTheme">
+            <option value="ow2-cyan">Голубой (Стандарт)</option>
+            <option value="adaptive">Адаптивный цвет обложки</option>
+            <option value="mercy-gold">Золотой</option>
+            <option value="sombra-violet">Фиолетовый</option>
+            <option value="signal-amber">Янтарный (SIGNAL)</option>
+            <option value="talon-red">Красный</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Стиль волны</label>
+          <select id="cfgWaveStyle">
+            <option value="ow2-bars">Симметричные полосы</option>
+            <option value="mirror-bars">Зеркальный спектр (Бас в центре)</option>
+            <option value="pulse-wave">Плавная волна (Pulse)</option>
+            <option value="terrain">3D-рельеф / Горы (SIGNAL)</option>
+            <option value="ribbon">3D-лента (Fairlight Ribbon)</option>
+            <option value="oscilloscope">Осциллограф CRT (Dual-Beam)</option>
+            <option value="harmonics">Гармоники + контур (Fairlight)</option>
+            <option value="prism">3D-призма (Isometric Prism)</option>
+            <option value="matrix">Матрица каналов (VU Matrix)</option>
+          </select>
+        </div>
+
+        <div class="slider-row" id="grpBarCount">
+          <div class="slider-head"><span>Количество полос</span><span id="valBarCount">38</span></div>
+          <input type="range" id="cfgBarCount" min="22" max="54" step="2" value="38" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head"><span>Чувствительность</span><span id="valSensitivity">1.25</span></div>
+          <input type="range" id="cfgSensitivity" min="0.4" max="2.5" step="0.05" value="1.25" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head"><span>Плавность</span><span id="valSmoothing">0.72</span></div>
+          <input type="range" id="cfgSmoothing" min="0.25" max="0.9" step="0.02" value="0.72" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head"><span>Свечение (Glow)</span><span id="valGlow">1.0</span></div>
+          <input type="range" id="cfgGlow" min="0" max="1.8" step="0.1" value="1.0" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head"><span>Чёткость (Резкость)</span><span id="valSharpness">1.25x</span></div>
+          <input type="range" id="cfgSharpness" min="1.0" max="2.0" step="0.05" value="1.25" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head"><span>Прозрачность</span><span id="valOpacity">96%</span></div>
+          <input type="range" id="cfgOpacity" min="0.4" max="1.0" step="0.02" value="0.96" />
+        </div>
+      </section>
+
+      <!-- Column 2: 3D Perspective & Position -->
+      <section class="panel">
+        <div class="panel-title">3D-ПЕРСПЕКТИВА И ПОЗИЦИЯ</div>
+
+        <div class="preset-row">
+          <button class="chip" data-preset="tiltSoft">3D Наклон</button>
+          <button class="chip" data-preset="tiltStrong">Сильный 3D</button>
+          <button class="chip" data-preset="flat">Прямой</button>
+          <button class="chip" data-preset="compact">Компактный</button>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head"><span>Масштаб (Scale)</span><span id="valScale">1.00</span></div>
+          <input type="range" id="cfgScale" min="0.6" max="1.6" step="0.02" value="1.0" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head"><span>3D Поворот Y (Перспектива)</span><span id="valRotateY">15°</span></div>
+          <input type="range" id="cfgRotateY" min="-25" max="30" step="0.5" value="15" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head"><span>Наклон Z</span><span id="valRotateZ">-3.0°</span></div>
+          <input type="range" id="cfgRotateZ" min="-12" max="12" step="0.2" value="-3" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head"><span>Скос Skew X</span><span id="valSkewX">-11°</span></div>
+          <input type="range" id="cfgSkewX" min="-22" max="22" step="0.5" value="-11" />
+        </div>
+
+        <div class="coord-row">
+          <div class="field small">
+            <label>Позиция X</label>
+            <input type="number" id="cfgPosX" value="320" />
+          </div>
+          <div class="field small">
+            <label>Позиция Y</label>
+            <input type="number" id="cfgPosY" value="885" />
+          </div>
+          <button class="btn btn-ghost" id="btnResetPos">Сброс</button>
+        </div>
+
+        <div class="hint-box">
+          Нажмите <b>ПЕРЕМЕСТИТЬ</b> или <b>Ctrl+Alt+L</b> — вокруг виджета появится пунктирная рамка (без тёмного фона), и его можно будет перетащить мышью в любое место экрана. Повторное нажатие фиксирует положение.
+        </div>
+      </section>
+
+      <!-- Column 3: Cover, Clock, Lyrics, Requester & OBS -->
+      <section class="panel">
+        <div class="panel-title">ОБЛОЖКА, ЧАСЫ, ТЕКСТ И OBS</div>
+
+        <label class="toggle"><input type="checkbox" id="cfgShowCover" checked /><span class="toggle-track"></span><span>Показывать обложку альбома</span></label>
+        <div class="sub-group" id="grpCover">
+          <div class="field">
+            <label>Положение обложки</label>
+            <select id="cfgCoverPosition">
+              <option value="right">Справа (Стандарт)</option>
+              <option value="left">Слева</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="field">
+          <label>Время трека в плеере</label>
+          <select id="cfgTimeDisplay">
+            <option value="track">Показывать (1:24 / 3:45)</option>
+            <option value="none">Скрыть</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Часы (отдельный блок)</label>
+          <select id="cfgClockPosition">
+            <option value="none">Скрыть</option>
+            <option value="left">Слева от виджета</option>
+            <option value="right">Справа от виджета</option>
+            <option value="above">Над виджетом</option>
+            <option value="below">Под виджетом</option>
+          </select>
+        </div>
+        <div class="sub-group" id="grpClock">
+          <label class="toggle"><input type="checkbox" id="cfgClockShowDate" checked /><span class="toggle-track"></span><span>Показывать дату в часах</span></label>
+        </div>
+
+        <div class="divider"></div>
+
+        <label class="toggle"><input type="checkbox" id="cfgShowLyrics" checked /><span class="toggle-track"></span><span>Показывать текст песни (LRCLIB)</span></label>
+        <div class="sub-group" id="grpLyrics">
+          <div class="field">
+            <label>Положение текста песни</label>
+            <select id="cfgLyricsPosition">
+              <option value="above">Над виджетом</option>
+              <option value="below">Под виджетом</option>
+              <option value="left">Слева от виджета</option>
+              <option value="right">Справа от виджета</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Ввод / анимация текста</label>
+            <select id="cfgLyricsMode">
+              <option value="classic">Классический (строка целиком)</option>
+              <option value="typing">Печать (с курсором)</option>
+              <option value="letters">Буквы плавно</option>
+              <option value="karaoke">Подсветка букв</option>
+              <option value="jump">Прыгающие буквы</option>
+              <option value="karaoke_flat">Караоке (по словам)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Цвет подсветки текста</label>
+            <select id="cfgLyricsHighlightColor">
+              <option value="accent">Под цвет интерфейса</option>
+              <option value="white">Белый</option>
+            </select>
+          </div>
+          <label class="toggle"><input type="checkbox" id="cfgLyricsShowPrev" checked /><span class="toggle-track"></span><span>Показывать прошлую строку</span></label>
+          <label class="toggle"><input type="checkbox" id="cfgLyricsShowNext" checked /><span class="toggle-track"></span><span>Показывать следующую строку</span></label>
+          <div class="slider-row">
+            <div class="slider-head"><span>Сдвиг текста (синхронизация)</span><span id="valLyricsOffset">+0.4с</span></div>
+            <input type="range" id="cfgLyricsOffset" min="-2.0" max="2.0" step="0.1" value="0.4" />
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <label class="toggle"><input type="checkbox" id="cfgAutoHide" /><span class="toggle-track"></span><span>Скрывать, когда музыка на паузе</span></label>
+        <label class="toggle"><input type="checkbox" id="cfgToastMode" /><span class="toggle-track"></span><span>Режим уведомления (при смене трека)</span></label>
+
+        <div class="divider"></div>
+
+        <label class="toggle"><input type="checkbox" id="cfgShowRequester" /><span class="toggle-track"></span><span>Плашка «SONG REQUESTED BY»</span></label>
+        <div class="sub-group" id="grpRequester">
+          <div class="field">
+            <input type="text" id="cfgRequesterName" placeholder="НИК ЗРИТЕЛЯ (например EXAMPLETTVUSER67)" />
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="field">
+          <label>OBS Browser Source URL (560×260, прозрачный)</label>
+          <div class="copy-row">
+            <input type="text" id="obsUrlInput" readonly value="http://127.0.0.1:47920/overlay?obs=1" />
+            <button class="btn btn-primary" id="btnCopyObs">Копировать</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
